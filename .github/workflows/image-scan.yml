@@ -105,6 +105,7 @@ jobs:
       # Unfiltered: no config file, so accepted CVEs still appear in the
       # Security tab and in the report artifact.
       - name: Scan (every finding)
+        id: scan
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
         run: |
@@ -124,8 +125,10 @@ jobs:
           sarif_file: report/${{ matrix.image }}.sarif
           category: image-${{ matrix.image }}
 
+      # Runs even if the upload failed, but needs the full scan's JSON for the
+      # summary counts.
       - name: Gate (fixable high or critical, not accepted)
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
         run: |
