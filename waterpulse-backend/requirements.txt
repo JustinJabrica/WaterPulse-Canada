@@ -24,7 +24,7 @@ alembic==1.20.1
 psycopg2-binary==2.9.13
 
 # HTTP client
-httpx==0.28.1
+httpx==0.29.0
 
 # Auth
 bcrypt==5.0.0
