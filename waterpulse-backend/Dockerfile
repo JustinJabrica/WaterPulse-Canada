@@ -32,6 +32,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# ── OS security updates ──────────────────────────────────────────────────────
+# An image tag is a snapshot of the Debian packages on the day it was built,
+# and python:3.15.2-slim has gone more than two weeks between rebuilds while
+# fixed glibc and zlib packages were already published (SEC-AUDIT-2026.2,
+# finding I-3). Upgrading here closes that gap. Python links against these
+# system libraries (OpenSSL for outbound HTTPS, zlib for gzip responses), so
+# unlike in the Alpine images they are on the app's actual code path.
+#
+# Docker caches this layer, so a plain rebuild does NOT re-check for newer
+# packages. To pick up fixes published later:
+#   docker compose build --pull --no-cache backend
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # ── Install Python dependencies ──────────────────────────────────────────────
 # Copied separately from source code so this layer is cached as long as
 # requirements.txt hasn't changed. --no-cache-dir saves ~50 MB of pip cache.

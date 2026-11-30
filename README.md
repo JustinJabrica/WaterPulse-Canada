@@ -78,6 +78,7 @@ The backend runs Alembic migrations automatically on startup. Readings refresh e
 | [`tiles/`](tiles/README.md) | Self-hosted PMTiles basemap (gitignored binary; Caddy serves it under `/tiles/*`) | Multi-GB Canada extract |
 | `docs/` | Standalone guides — currently [`cloudflare-tunnel.md`](docs/cloudflare-tunnel.md) for ad-hoc HTTPS testing | — |
 | [`k8s/`](k8s/README.md) | Kubernetes manifests for local kind cluster (cloud-portable) | Ingress on port 80 |
+| `docker/` | Thin Dockerfiles for the two stock images (`caddy/`, `db/`): the pinned upstream image plus current OS security updates | Postgres base pinned by digest |
 | `Caddyfile` | Reverse proxy config for Docker Compose | Routes `/api/*` to backend, `/tiles/*` to bind-mounted tiles, `/*` to frontend; automatic TLS on prod |
 | `docker-compose.yml` | Container orchestration — db, backend, frontend, caddy | Ports 80, 443 |
 

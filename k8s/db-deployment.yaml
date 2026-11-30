@@ -55,7 +55,12 @@ spec:
     spec:
       containers:
         - name: postgres
-          image: postgres:19.0-alpine
+          # Pinned by digest as well as tag: Docker Hub rebuilds 19.0-alpine in
+          # place, so the tag alone can leave a node on an older cached build.
+          # Keep this digest the same as the FROM line in docker/db/Dockerfile
+          # (Dependabot tracks both files). Unlike docker-compose, this runs
+          # the stock image without the extra "apk upgrade" layer.
+          image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
 
           ports:
             # Declare that this container listens on port 5432.
