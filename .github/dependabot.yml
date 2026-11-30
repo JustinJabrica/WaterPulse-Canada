@@ -73,3 +73,15 @@ updates:
     ignore:
       - dependency-name: postgres
         update-types: [version-update:semver-major]
+
+  # ── GitHub Actions (.github/workflows) ──────────────────────────────────────
+  # Workflows pin each action by commit SHA, with the version in a trailing
+  # comment; Dependabot updates both. Bumping anchore/scan-action also bumps
+  # the Grype version the image scan uses.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions-minor-and-patch:
+        update-types: [minor, patch]

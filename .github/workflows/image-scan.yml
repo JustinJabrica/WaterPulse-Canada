@@ -1,0 +1,174 @@
+# =============================================================================
+# Image scan: known CVEs in the four container images docker-compose builds
+# =============================================================================
+# Dependabot proposes new image *tags*, but it cannot see inside an image.
+# Three things make an image stale without any tag changing, and
+# SEC-AUDIT-2026.2 found all three by hand:
+#   - an Alpine or Debian security fix published after our last build,
+#   - a tag rebuilt upstream in place,
+#   - a CVE newly filed against a package we already ship.
+# This workflow repeats that check automatically (SEC-AUDIT-2026.2, §6 step 2).
+#
+# For each image (backend, frontend, db, caddy):
+#   1. Build it fresh with --pull --no-cache, so the base image and the
+#      "apk upgrade" / "apt-get upgrade" layers are as current as a production
+#      rebuild would be.
+#   2. Scan it with Grype and upload every finding to the repo's Security ->
+#      Code scanning tab, one category per image. An alert opens when a CVE
+#      appears and closes when a later scan no longer finds it.
+#   3. Gate: fail the job if a high or critical CVE has a fix available and is
+#      not on the accepted list in .github/grype-gate.yaml. CVEs with no fix
+#      do not fail it, because there is nothing to do but wait.
+#
+# A red run means one of:
+#   - rebuild and redeploy: docker compose build --pull --no-cache
+#   - bump the base image or dependency that carries the CVE
+#   - if the fix is out of our hands or the code is unreachable, accept it in
+#     .github/grype-gate.yaml with a reason
+#
+# Not scanned: the stock postgres image that k8s/db-deployment.yaml runs
+# (SEC-AUDIT-2026.2 §10.2), kindest/node and the Envoy Gateway images.
+#
+# Actions are pinned by commit SHA and Dependabot (github-actions ecosystem)
+# proposes bumps. Grype itself is the version the pinned scan-action release
+# installs, so a scan-action bump also bumps Grype.
+# =============================================================================
+name: Image scan
+
+on:
+  schedule:
+    # Daily at 07:23 UTC. Off the hour, when GitHub's scheduler is busiest.
+    # Scheduled runs use the workflow file on the default branch only.
+    - cron: "23 7 * * *"
+  pull_request:
+    # PRs that change what goes into an image, including Dependabot's
+    # base-image and dependency bumps.
+    paths:
+      - ".github/workflows/image-scan.yml"
+      - ".github/grype-gate.yaml"
+      - "docker/**"
+      - "waterpulse-backend/Dockerfile"
+      - "waterpulse-backend/requirements.txt"
+      - "waterpulse-frontend/Dockerfile"
+      - "waterpulse-frontend/package.json"
+      - "waterpulse-frontend/package-lock.json"
+  workflow_dispatch:
+
+# No token permissions by default; the job asks for only what it uses.
+permissions: {}
+
+concurrency:
+  group: image-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: scan (${{ matrix.image }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read          # check out the repo
+      security-events: write  # upload SARIF to code scanning
+    strategy:
+      # One failing image must not cancel the scans of the others.
+      fail-fast: false
+      matrix:
+        include:
+          - image: backend
+            context: waterpulse-backend
+          - image: frontend
+            context: waterpulse-frontend
+          - image: db
+            context: docker/db
+          - image: caddy
+            context: docker/caddy
+    env:
+      IMAGE: ${{ matrix.image }}
+      CONTEXT: ${{ matrix.context }}
+      TAG: wp-scan/${{ matrix.image }}:ci
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The frontend's NEXT_PUBLIC_* build args only change the JavaScript
+      # bundle, not the installed packages, so the defaults are fine here.
+      - name: Build image (fresh base image, no layer cache)
+        id: build
+        run: docker build --pull --no-cache -t "$TAG" "$CONTEXT"
+
+      - name: Install Grype
+        id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+
+      # Unfiltered: no config file, so accepted CVEs still appear in the
+      # Security tab and in the report artifact.
+      - name: Scan (every finding)
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: |
+          mkdir -p report
+          "$GRYPE" "docker:$TAG" \
+            -o sarif="report/$IMAGE.sarif" \
+            -o json="report/$IMAGE.json" \
+            -o table="report/$IMAGE.txt"
+
+      # Before the gate, so a failing gate still records its findings in the
+      # Security tab. Skipped on PRs: their tokens (Dependabot, forks) cannot
+      # write security events, and the default branch is what the tab tracks.
+      - name: Upload to code scanning
+        if: github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: report/${{ matrix.image }}.sarif
+          category: image-${{ matrix.image }}
+
+      - name: Gate (fixable high or critical, not accepted)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: |
+          set +e
+          "$GRYPE" "docker:$TAG" --config .github/grype-gate.yaml \
+            -o json="report/$IMAGE-gate.json" \
+            -o table="report/$IMAGE-gate.txt"
+          rc=$?
+          set -e
+
+          # Severity counts from the unfiltered scan, for the run summary.
+          count() { jq "[.matches[] | select($1)] | length" "report/$IMAGE.json"; }
+          total=$(jq '.matches | length' "report/$IMAGE.json")
+          fixable=$(count '.vulnerability.fix.state == "fixed"')
+          crit=$(count '.vulnerability.severity == "Critical"')
+          high=$(count '.vulnerability.severity == "High"')
+          blocking=$(jq '[.matches[] | select(.vulnerability.severity == "Critical" or .vulnerability.severity == "High")] | length' "report/$IMAGE-gate.json")
+          accepted=$(jq '.ignoredMatches // [] | map(select(any(.appliedIgnoreRules[]?; .reason != null and .reason != ""))) | length' "report/$IMAGE-gate.json")
+
+          if [ "$rc" -eq 0 ]; then verdict="passed"; else verdict="**FAILED**"; fi
+          {
+            echo "## $IMAGE"
+            echo
+            echo "Gate $verdict: $blocking fixable high or critical finding(s) not on the accepted list."
+            echo
+            echo "All findings: $total ($crit critical, $high high). With a fix available: $fixable. Accepted in \`.github/grype-gate.yaml\`: $accepted."
+            echo
+            echo "<details><summary>Findings with a fix available, not accepted (all severities)</summary>"
+            echo
+            echo '```text'
+            cat "report/$IMAGE-gate.txt"
+            echo '```'
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          exit "$rc"
+
+      - name: Keep the reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-scan-${{ matrix.image }}
+          path: report/
+          retention-days: 30
+          if-no-files-found: ignore
