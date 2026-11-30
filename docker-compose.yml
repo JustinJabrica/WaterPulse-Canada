@@ -35,6 +35,9 @@
 # Useful commands:
 #   docker-compose up --build          # Start all services (rebuild images)
 #   docker-compose up -d --build       # Start in background
+#   docker-compose build --pull --no-cache   # Rebuild with the newest base
+#                                      # images and OS security updates (a
+#                                      # plain --build reuses cached layers)
 #   docker-compose logs -f backend     # Follow backend logs
 #   docker-compose exec backend alembic upgrade head   # Run migrations manually
 #   docker-compose exec db psql -U waterpulse -d waterpulse  # Open psql shell
@@ -44,13 +47,16 @@
 
 services:
   # ── PostgreSQL Database ─────────────────────────────────────────────────────
-  # Official PostgreSQL 19 on Alpine Linux (lightweight).
+  # Official PostgreSQL 19 on Alpine Linux (lightweight), built from
+  # docker/db/Dockerfile: the stock postgres image pinned by tag and digest,
+  # plus current Alpine security updates (see that file for why).
   # Credentials are set via environment variables — POSTGRES_PASSWORD comes
   # from the .env file (interpolated by Docker Compose at runtime).
   # The healthcheck ensures the backend waits until PostgreSQL is truly ready
   # to accept queries, not just TCP connections.
   db:
-    image: postgres:19.0-alpine
+    build:
+      context: ./docker/db
     env_file:
       - .env     # Loads POSTGRES_PASSWORD for database initialisation
     environment:
@@ -196,8 +202,12 @@ services:
   # The Caddyfile is bind-mounted read-only so edits take effect with a
   # container restart (no rebuild). caddy-data holds ACME certs across
   # restarts — wiping it in production forces re-issuance (LE rate-limited).
+  #
+  # Built from docker/caddy/Dockerfile: the stock caddy image at a pinned
+  # version, plus current Alpine security updates (see that file for why).
   caddy:
-    image: caddy:2.11.9-alpine
+    build:
+      context: ./docker/caddy
     restart: unless-stopped
     ports:
       - "80:80"

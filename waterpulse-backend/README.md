@@ -1855,6 +1855,8 @@ alembic upgrade head
 
 The backend Dockerfile (`waterpulse-backend/Dockerfile`) uses `python:3.15.2-slim` (Debian-based, not Alpine). Every compiled dependency (`asyncpg`, `psycopg2-binary`, `pydantic-core`, `uvloop`, …) ships a prebuilt manylinux wheel for Python 3.15, so the image needs no compiler. The container runs as an unprivileged `app` user (uid 10001), not root.
 
+**OS security updates:** the first build step runs `apt-get upgrade`, because the `python:3.15.2-slim` tag is only rebuilt every few weeks and can lag behind Debian's security fixes (SEC-AUDIT-2026.2). Docker caches that layer, so a plain `--build` does not re-check for newer packages. To pick up later fixes: `docker compose build --pull --no-cache backend`.
+
 **Layer caching strategy:** `requirements.txt` is copied and installed before the source code. This means changing a Python file does NOT re-trigger `pip install` — only changes to `requirements.txt` invalidate the dependency layer, making rebuilds fast.
 
 ### entrypoint.sh

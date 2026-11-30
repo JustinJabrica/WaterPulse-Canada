@@ -42,10 +42,16 @@ updates:
         update-types: [minor, patch]
 
   # ── Container base images (Dockerfiles + k8s manifests) ────────────────────
+  # /docker/caddy and /docker/db are thin wrappers around the stock caddy and
+  # postgres images (base tag + OS security updates). The postgres base is
+  # also pinned by digest, here and in /k8s; Dependabot proposes a new digest
+  # when the tag is rebuilt upstream.
   - package-ecosystem: docker
     directories:
       - /waterpulse-backend
       - /waterpulse-frontend
+      - /docker/caddy
+      - /docker/db
       - /k8s
     schedule:
       interval: weekly
@@ -56,7 +62,10 @@ updates:
       - dependency-name: postgres
         update-types: [version-update:semver-major]
 
-  # ── docker-compose images (postgres, caddy) ─────────────────────────────────
+  # ── docker-compose images ───────────────────────────────────────────────────
+  # Every compose service is currently built from a Dockerfile (tracked by the
+  # docker entry above), so this finds nothing today. It stays so that any
+  # service later added with a plain "image:" tag is tracked from day one.
   - package-ecosystem: docker-compose
     directory: /
     schedule:

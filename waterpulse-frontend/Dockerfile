@@ -79,6 +79,22 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # on 127.0.0.1) and Caddy can both reach it.
 ENV HOSTNAME=0.0.0.0
 
+# OS security updates, and removal of the npm CLI (SEC-AUDIT-2026.2, findings
+# I-1 and I-4).
+#   - An image tag is a snapshot of the Alpine packages on the day it was
+#     built; "apk upgrade" pulls in fixes (OpenSSL, zlib, ...) that Alpine has
+#     published since, without waiting for the tag to be rebuilt upstream.
+#   - The base image bundles the npm CLI, which carries its own copies of
+#     undici, glob, minimatch and others with known CVEs. The server is
+#     started with "node server.js" and never calls npm or npx, so the CLI
+#     and its two launcher symlinks are deleted rather than patched. The deps
+#     and builder stages still have npm; only this final stage ships.
+# Docker caches this layer, so a plain rebuild does NOT re-check for newer
+# packages. To pick up fixes published later:
+#   docker compose build --pull --no-cache frontend
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 # Files are owned by the unprivileged "node" user (uid 1000) that ships with
 # the official image, and the server runs as that user rather than root.
 # Copy the standalone server output from the builder stage.

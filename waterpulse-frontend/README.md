@@ -614,6 +614,13 @@ The frontend Dockerfile (`waterpulse-frontend/Dockerfile`) uses a three-stage bu
 
 Without the multi-stage build, the image would be ~500 MB because it would include the full `node_modules/` directory.
 
+The runner stage also hardens the base image in two ways (SEC-AUDIT-2026.2):
+
+- **`apk upgrade --no-cache`** pulls in Alpine security fixes published after the `node:26.13.1-alpine` tag was built.
+- **The npm CLI is deleted** (`/usr/local/lib/node_modules/npm` plus the `npm` and `npx` launchers). The server starts with `node server.js` and never calls npm, and the CLI bundles its own dependencies with known CVEs. This means `docker compose exec frontend npm …` no longer works; run npm on the host or in the `deps`/`builder` stages.
+
+Docker caches the upgrade layer, so a plain `--build` does not re-check for newer packages. To pick up later fixes: `docker compose build --pull --no-cache frontend`.
+
 ### next.config.mjs
 
 `output: "standalone"` was added to `next.config.mjs` to enable Next.js standalone builds. This produces a self-contained `server.js` in `.next/standalone/` that includes only the node_modules packages actually needed at runtime. This is required for the Docker production build.
