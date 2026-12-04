@@ -37,7 +37,7 @@
 #   - Installs exact versions from package-lock.json (reproducible builds)
 #   - Is faster in CI/Docker (skips the dependency resolution step)
 #   - Fails if package-lock.json is out of sync with package.json
-FROM node:26.13.1-alpine AS deps
+FROM node:26.14.0-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -45,7 +45,7 @@ RUN npm ci
 # ── Stage 2: Build the Next.js application ──────────────────────────────────
 # Copies node_modules from the deps stage, then copies all source files and
 # runs the production build. The build output goes to .next/standalone/.
-FROM node:26.13.1-alpine AS builder
+FROM node:26.14.0-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -67,7 +67,7 @@ RUN npm run build
 #   - .next/standalone/  — self-contained Node.js server (server.js + minimal deps)
 #   - .next/static/      — pre-built CSS, JS, and other static assets
 #   - public/            — favicon, SVGs, and other public files
-FROM node:26.13.1-alpine AS runner
+FROM node:26.14.0-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
