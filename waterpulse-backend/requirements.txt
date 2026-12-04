@@ -8,7 +8,7 @@ fastapi==0.165.0
 starlette==1.10.0
 # uvicorn's [standard] extra is spelled out instead of used directly: it also
 # pulls PyYAML, which has no Python 3.15 wheel and would need a compiler.
-uvicorn==0.54.0
+uvicorn==0.55.0
 # uvloop has no Windows build; same platform marker uvicorn[standard] uses,
 # so bare-metal Windows dev falls back to the default asyncio loop.
 uvloop==0.23.0; sys_platform != "win32" and sys_platform != "cygwin" and platform_python_implementation != "PyPy"
