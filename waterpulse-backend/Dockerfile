@@ -24,7 +24,7 @@
 # Run:     docker run -p 8000:8000 --env-file .env waterpulse-backend
 # =============================================================================
 
-FROM python:3.15.2-slim
+FROM python:3.16.0a2-slim
 
 # No .pyc files in the image or the dev bind mounts; unbuffered logs.
 ENV PYTHONDONTWRITEBYTECODE=1 \
