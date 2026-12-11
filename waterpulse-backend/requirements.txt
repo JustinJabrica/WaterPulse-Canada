@@ -4,11 +4,11 @@
 # needs no compiler.
 
 # FastAPI and server
-fastapi==0.165.0
+fastapi==0.165.2
 starlette==1.10.0
 # uvicorn's [standard] extra is spelled out instead of used directly: it also
 # pulls PyYAML, which has no Python 3.15 wheel and would need a compiler.
-uvicorn==0.54.0
+uvicorn==0.56.0
 # uvloop has no Windows build; same platform marker uvicorn[standard] uses,
 # so bare-metal Windows dev falls back to the default asyncio loop.
 uvloop==0.23.0; sys_platform != "win32" and sys_platform != "cygwin" and platform_python_implementation != "PyPy"
@@ -18,7 +18,7 @@ watchfiles==1.3.0   # required by uvicorn --reload (docker-compose dev)
 # Database
 # SQLAlchemy 2.1 no longer installs greenlet by default; the [asyncio] extra
 # is required for create_async_engine / AsyncSession.
-sqlalchemy[asyncio]==2.1.9
+sqlalchemy[asyncio]==2.1.10
 asyncpg==0.32.0
 alembic==1.20.1
 psycopg2-binary==2.9.13
@@ -27,7 +27,7 @@ psycopg2-binary==2.9.13
 httpx==0.29.0
 
 # Auth
-bcrypt==5.0.0
+bcrypt==5.1.0
 # PyJWT replaces python-jose, which carries an unfixed algorithm-confusion
 # vulnerability (CVE-2024-33663 / GHSA-3qf3-8w2g-rqmx) and depends on ecdsa
 # (unfixed Minerva timing attack, CVE-2024-23342).
@@ -42,5 +42,5 @@ apscheduler==3.11.3
 
 # Utilities
 pydantic[email]==2.14.4
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 python-dotenv==1.2.4
